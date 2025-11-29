@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api';
 import { useSocket } from '../context/SocketContext';
-import { Users, Coffee, CheckCircle, Clock } from 'lucide-react';
+import { Users, Coffee, CheckCircle, Clock, Trash2 } from 'lucide-react';
 import OrderModal from '../components/OrderModal';
+import CustomizeTablesModal from '../components/CustomizeTablesModal';
 
 const Dashboard = () => {
     const [tables, setTables] = useState([]);
@@ -10,6 +11,7 @@ const Dashboard = () => {
     const [loading, setLoading] = useState(true);
     const [selectedTable, setSelectedTable] = useState(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
     const socket = useSocket();
 
     useEffect(() => {
@@ -21,7 +23,6 @@ const Dashboard = () => {
         if (socket) {
             socket.on('table-update', (updatedTable) => {
                 setTables(prev => prev.map(t => t._id === updatedTable._id ? updatedTable : t));
-                // Refresh completed orders if a table is cleared (implies order completion)
                 if (updatedTable.status === 'empty') {
                     fetchCompletedOrders();
                 }
@@ -57,18 +58,6 @@ const Dashboard = () => {
         setIsModalOpen(true);
     };
 
-    // Helper to create tables if none exist (for demo)
-    const initializeTables = async () => {
-        try {
-            for (let i = 1; i <= 10; i++) {
-                await api.post('/tables', { tableNumber: i });
-            }
-            fetchTables();
-        } catch (err) {
-            console.error(err);
-        }
-    };
-
     const getStatusColor = (status) => {
         switch (status) {
             case 'occupied': return 'bg-red-100 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-600 dark:text-red-400';
@@ -78,46 +67,97 @@ const Dashboard = () => {
         }
     };
 
+    // Group tables by section
+    const tablesBySection = tables.reduce((acc, table) => {
+        const section = table.section || 'Main Area';
+        if (!acc[section]) acc[section] = [];
+        acc[section].push(table);
+        return acc;
+    }, {});
+
+    const handleDeleteTable = async (e, tableId) => {
+        e.stopPropagation(); // Prevent opening modal
+        if (!window.confirm('Are you sure you want to delete this table?')) return;
+
+        try {
+            await api.delete(`/tables/${tableId}`);
+            fetchTables();
+        } catch (err) {
+            alert(err.response?.data?.message || 'Failed to delete table');
+        }
+    };
+
     return (
         <div className="space-y-12">
             <div>
                 <div className="flex items-center justify-between mb-8">
                     <h2 className="text-3xl font-bold">Dine-In Management</h2>
-                    {tables.length === 0 && !loading && (
-                        <button
-                            onClick={initializeTables}
-                            className="px-4 py-2 bg-slate-200 dark:bg-slate-700 rounded-lg text-sm font-medium"
-                        >
-                            Initialize Tables
-                        </button>
-                    )}
+                    <button
+                        onClick={() => setIsCustomizeOpen(true)}
+                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                    >
+                        <Users size={16} />
+                        Customize Tables
+                    </button>
                 </div>
 
                 {loading ? (
                     <p>Loading...</p>
                 ) : (
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
-                        {tables.map((table) => (
-                            <button
-                                key={table._id}
-                                onClick={() => handleTableClick(table)}
-                                className={`relative p-6 rounded-2xl border-2 transition-all duration-200 hover:shadow-lg hover:-translate-y-1 flex flex-col items-center justify-center gap-3 aspect-square ${getStatusColor(table.status)}`}
-                            >
-                                <div className="text-4xl font-bold">
-                                    {table.tableNumber}
+                    <div className="space-y-10">
+                        {Object.entries(tablesBySection).map(([section, sectionTables]) => (
+                            <div key={section}>
+                                <h3 className="text-xl font-semibold text-slate-700 dark:text-slate-300 mb-4 border-b border-slate-200 dark:border-slate-700 pb-2">
+                                    {section}
+                                </h3>
+                                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+                                    {sectionTables.map((table) => (
+                                        <div key={table._id} className="relative group">
+                                            <button
+                                                onClick={() => handleTableClick(table)}
+                                                className={`w-full relative p-6 rounded-2xl border-2 transition-all duration-200 hover:shadow-lg hover:-translate-y-1 flex flex-col items-center justify-center gap-3 aspect-square ${getStatusColor(table.status)}`}
+                                            >
+                                                <div className="text-2xl font-bold text-center">
+                                                    {table.name || `Table ${table.tableNumber}`}
+                                                </div>
+                                                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider opacity-80">
+                                                    {table.status === 'empty' ? <Coffee size={14} /> : <Users size={14} />}
+                                                    {table.status.replace('_', ' ')}
+                                                </div>
+                                                {table.currentOrderId && (
+                                                    <div className="absolute top-4 right-4 w-3 h-3 bg-current rounded-full animate-pulse" />
+                                                )}
+                                            </button>
+
+                                            {/* Delete Button (visible on hover) */}
+                                            {table.status === 'empty' && (
+                                                <button
+                                                    onClick={(e) => handleDeleteTable(e, table._id)}
+                                                    className="absolute -top-2 -right-2 p-2 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600"
+                                                    title="Delete Table"
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
                                 </div>
-                                <div className="flex items-center gap-2 text-sm font-medium uppercase tracking-wider">
-                                    {table.status === 'empty' ? <Coffee size={16} /> : <Users size={16} />}
-                                    {table.status.replace('_', ' ')}
-                                </div>
-                                {table.currentOrderId && (
-                                    <div className="absolute top-4 right-4 w-3 h-3 bg-current rounded-full animate-pulse" />
-                                )}
-                            </button>
+                            </div>
                         ))}
+                        {tables.length === 0 && (
+                            <div className="text-center py-12 text-slate-500">
+                                No tables found. Click "Customize Tables" to add some.
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
+
+            <CustomizeTablesModal
+                isOpen={isCustomizeOpen}
+                onClose={() => setIsCustomizeOpen(false)}
+                onUpdate={fetchTables}
+            />
 
             {/* Completed Orders Section */}
             <div>

@@ -5,8 +5,10 @@ const Table = require('../models/Table');
 const MenuItem = require('../models/MenuItem');
 const Sale = require('../models/Sale');
 
+const auth = require('../middleware/auth');
+
 // Create Order
-router.post('/create', async (req, res) => {
+router.post('/create', auth, async (req, res) => {
     const { type, tableId, orderNumber } = req.body;
     try {
         const newOrder = new Order({
@@ -14,15 +16,18 @@ router.post('/create', async (req, res) => {
             tableId: type === 'dine-in' ? tableId : null,
             orderNumber: type === 'takeaway' ? orderNumber : undefined,
             status: 'open',
+            userId: req.user.userId,
         });
         await newOrder.save();
 
         if (type === 'dine-in' && tableId) {
-            const table = await Table.findById(tableId);
-            table.currentOrderId = newOrder._id;
-            table.status = 'occupied';
-            await table.save();
-            req.io.emit('table-update', table);
+            const table = await Table.findOne({ _id: tableId, userId: req.user.userId });
+            if (table) {
+                table.currentOrderId = newOrder._id;
+                table.status = 'occupied';
+                await table.save();
+                req.io.emit('table-update', table);
+            }
         }
 
         res.status(201).json(newOrder);
@@ -32,13 +37,13 @@ router.post('/create', async (req, res) => {
 });
 
 // Add Item to Order
-router.put('/:id/add-item', async (req, res) => {
+router.put('/:id/add-item', auth, async (req, res) => {
     const { itemId, quantity } = req.body;
     try {
-        const order = await Order.findById(req.params.id);
+        const order = await Order.findOne({ _id: req.params.id, userId: req.user.userId });
         if (!order) return res.status(404).json({ message: 'Order not found' });
 
-        const menuItem = await MenuItem.findById(itemId);
+        const menuItem = await MenuItem.findOne({ _id: itemId, userId: req.user.userId });
         if (!menuItem) return res.status(404).json({ message: 'Item not found' });
 
         const existingItemIndex = order.items.findIndex(item => item.itemId.toString() === itemId);
@@ -74,9 +79,9 @@ router.put('/:id/add-item', async (req, res) => {
 });
 
 // Complete Order (Generate Bill)
-router.put('/:id/complete', async (req, res) => {
+router.put('/:id/complete', auth, async (req, res) => {
     try {
-        const order = await Order.findById(req.params.id);
+        const order = await Order.findOne({ _id: req.params.id, userId: req.user.userId });
         if (!order) return res.status(404).json({ message: 'Order not found' });
 
         if (order.status === 'completed') {
@@ -95,16 +100,19 @@ router.put('/:id/complete', async (req, res) => {
             month: now.getMonth() + 1,
             year: now.getFullYear(),
             grandTotal: order.grandTotal,
+            userId: req.user.userId,
         });
         await newSale.save();
 
         // Update Table if dine-in
         if (order.type === 'dine-in' && order.tableId) {
-            const table = await Table.findById(order.tableId);
-            table.status = 'empty'; // Or 'completed' if you want a cleanup step
-            table.currentOrderId = null;
-            await table.save();
-            req.io.emit('table-update', table);
+            const table = await Table.findOne({ _id: order.tableId, userId: req.user.userId });
+            if (table) {
+                table.status = 'empty';
+                table.currentOrderId = null;
+                await table.save();
+                req.io.emit('table-update', table);
+            }
         }
 
         res.json({ order, sale: newSale });
@@ -114,9 +122,9 @@ router.put('/:id/complete', async (req, res) => {
 });
 
 // Get Orders (with filtering)
-router.get('/', async (req, res) => {
+router.get('/', auth, async (req, res) => {
     const { type, status } = req.query;
-    const filter = {};
+    const filter = { userId: req.user.userId };
     if (type) filter.type = type;
     if (status) filter.status = status;
 
@@ -129,9 +137,9 @@ router.get('/', async (req, res) => {
 });
 
 // Get Order Details
-router.get('/:id', async (req, res) => {
+router.get('/:id', auth, async (req, res) => {
     try {
-        const order = await Order.findById(req.params.id).populate('items.itemId');
+        const order = await Order.findOne({ _id: req.params.id, userId: req.user.userId }).populate('items.itemId');
         res.json(order);
     } catch (err) {
         res.status(500).json({ message: err.message });

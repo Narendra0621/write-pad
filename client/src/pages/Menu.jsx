@@ -27,7 +27,11 @@ const Menu = () => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         try {
-            await api.post('/menu', newItem);
+            if (newItem._id) {
+                await api.put(`/menu/${newItem._id}`, newItem);
+            } else {
+                await api.post('/menu', newItem);
+            }
             setIsModalOpen(false);
             setNewItem({ name: '', category: '', price: '' });
             fetchItems();
@@ -36,12 +40,31 @@ const Menu = () => {
         }
     };
 
+    const handleEdit = (item) => {
+        setNewItem(item);
+        setIsModalOpen(true);
+    };
+
+    const handleDelete = async (id) => {
+        if (window.confirm('Are you sure you want to delete this item?')) {
+            try {
+                await api.delete(`/menu/${id}`);
+                fetchItems();
+            } catch (err) {
+                console.error(err);
+            }
+        }
+    };
+
     return (
         <div>
             <div className="flex items-center justify-between mb-8">
                 <h2 className="text-3xl font-bold">Menu Management</h2>
                 <button
-                    onClick={() => setIsModalOpen(true)}
+                    onClick={() => {
+                        setNewItem({ name: '', category: '', price: '' });
+                        setIsModalOpen(true);
+                    }}
                     className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl hover:bg-primary/90 transition-colors"
                 >
                     <Plus size={20} />
@@ -65,10 +88,16 @@ const Menu = () => {
                                 <span className="text-lg font-bold text-primary">₹{item.price}</span>
                             </div>
                             <div className="flex gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
-                                <button className="flex-1 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors">
+                                <button
+                                    onClick={() => handleEdit(item)}
+                                    className="flex-1 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                                >
                                     Edit
                                 </button>
-                                <button className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors">
+                                <button
+                                    onClick={() => handleDelete(item._id)}
+                                    className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                                >
                                     <Trash2 size={18} />
                                 </button>
                             </div>
@@ -80,7 +109,7 @@ const Menu = () => {
             <Modal
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
-                title="Add New Menu Item"
+                title={newItem._id ? "Edit Menu Item" : "Add New Menu Item"}
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
@@ -122,7 +151,7 @@ const Menu = () => {
                         type="submit"
                         className="w-full py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary/90 transition-colors"
                     >
-                        Add Item
+                        {newItem._id ? "Update Item" : "Add Item"}
                     </button>
                 </form>
             </Modal>

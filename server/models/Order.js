@@ -43,6 +43,11 @@ const orderSchema = new mongoose.Schema({
         enum: ['open', 'completed', 'cancelled'],
         default: 'open',
     },
+    userId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        required: true,
+    },
 }, { timestamps: true });
 
 module.exports = mongoose.model('Order', orderSchema);

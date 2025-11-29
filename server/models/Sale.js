@@ -18,6 +18,11 @@ const saleSchema = new mongoose.Schema({
         type: String,
         default: 'cash',
     },
+    userId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        required: true,
+    },
 });
 
 module.exports = mongoose.model('Sale', saleSchema);

@@ -2,9 +2,11 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { LayoutDashboard, ShoppingBag, UtensilsCrossed, BarChart3, Moon, Sun, LogOut } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 
-const Sidebar = ({ darkMode, toggleDarkMode }) => {
+const Sidebar = () => {
     const { user, logout } = useAuth();
+    const { darkMode, toggleDarkMode } = useTheme();
 
     const navItems = [
         { path: '/', icon: LayoutDashboard, label: 'Dine-In' },

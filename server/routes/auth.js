@@ -11,7 +11,20 @@ router.post('/register', async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 10);
         const newUser = new User({ username, password: hashedPassword, role });
         await newUser.save();
-        res.status(201).json({ message: 'User created' });
+
+        // Initialize 10 tables for the new user
+        const Table = require('../models/Table');
+        const tables = [];
+        for (let i = 1; i <= 10; i++) {
+            tables.push({
+                tableNumber: i,
+                userId: newUser._id,
+                status: 'empty'
+            });
+        }
+        await Table.insertMany(tables);
+
+        res.status(201).json({ message: 'User created and tables initialized' });
     } catch (err) {
         res.status(400).json({ message: err.message });
     }

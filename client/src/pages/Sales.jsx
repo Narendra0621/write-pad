@@ -14,6 +14,8 @@ const Sales = () => {
         fetchAllSales();
     }, []);
 
+    const [topItems, setTopItems] = useState([]);
+
     const fetchAllSales = async () => {
         try {
             const [daily, monthly, all] = await Promise.all([
@@ -37,9 +39,33 @@ const Sales = () => {
             const chartData = Object.keys(grouped).map(date => ({
                 date,
                 amount: grouped[date]
-            })).reverse(); // Assuming API returns sorted desc
+            })).reverse();
 
             setSalesData(chartData);
+
+            // Calculate Top Selling Items
+            // We need item details which are not in Sale model directly (only grandTotal).
+            // Wait, Sale model only has totals. We need to fetch Orders to get item details.
+            // Or we should have stored items in Sale. 
+            // For now, let's fetch all completed orders to get item details.
+            // This might be heavy but okay for now.
+            const ordersRes = await api.get('/orders?status=completed');
+            const itemCounts = {};
+
+            ordersRes.data.forEach(order => {
+                order.items.forEach(item => {
+                    if (!itemCounts[item.name]) itemCounts[item.name] = 0;
+                    itemCounts[item.name] += item.quantity;
+                });
+            });
+
+            const topItemsData = Object.keys(itemCounts)
+                .map(name => ({ name, count: itemCounts[name] }))
+                .sort((a, b) => b.count - a.count)
+                .slice(0, 5); // Top 5
+
+            setTopItems(topItemsData);
+
             setLoading(false);
         } catch (err) {
             console.error(err);
@@ -97,20 +123,39 @@ const Sales = () => {
                         />
                     </div>
 
-                    <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700">
-                        <h3 className="text-xl font-bold mb-6">Revenue Overview</h3>
-                        <div className="h-80">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={salesData}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                    <XAxis dataKey="date" stroke="#64748b" />
-                                    <YAxis stroke="#64748b" />
-                                    <Tooltip
-                                        contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '8px', color: '#fff' }}
-                                    />
-                                    <Bar dataKey="amount" fill="#6366f1" radius={[4, 4, 0, 0]} />
-                                </BarChart>
-                            </ResponsiveContainer>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700">
+                            <h3 className="text-xl font-bold mb-6">Revenue Overview</h3>
+                            <div className="h-80">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={salesData}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                                        <XAxis dataKey="date" stroke="#64748b" />
+                                        <YAxis stroke="#64748b" />
+                                        <Tooltip
+                                            contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '8px', color: '#fff' }}
+                                        />
+                                        <Bar dataKey="amount" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+
+                        <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700">
+                            <h3 className="text-xl font-bold mb-6">Top Selling Items</h3>
+                            <div className="h-80">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart layout="vertical" data={topItems} margin={{ left: 20 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={true} vertical={false} />
+                                        <XAxis type="number" stroke="#64748b" />
+                                        <YAxis dataKey="name" type="category" stroke="#64748b" width={100} />
+                                        <Tooltip
+                                            contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '8px', color: '#fff' }}
+                                        />
+                                        <Bar dataKey="count" fill="#10b981" radius={[0, 4, 4, 0]} barSize={20} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
                         </div>
                     </div>
                 </div>

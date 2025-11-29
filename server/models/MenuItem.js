@@ -18,6 +18,11 @@ const menuItemSchema = new mongoose.Schema({
         enum: ['available', 'unavailable'],
         default: 'available',
     },
+    userId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        required: true,
+    },
 });
 
 module.exports = mongoose.model('MenuItem', menuItemSchema);
